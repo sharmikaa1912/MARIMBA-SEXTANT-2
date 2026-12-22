@@ -866,7 +866,25 @@ function updateHud() {
   document.querySelector("#hud-progress").textContent = `${Math.round(game.progress)}%`;
   document.querySelector("#hud-alert").textContent = `${Math.round(game.alert)}%`;
   document.querySelector("#hud-pitch").textContent = `${Math.round(game.pitch)} Hz`;
-  document.querySelector("#hud-route").textContent = game.routeOpen ? "OPEN" : "UNALIGNED";
+  document.querySelector("#hud-mirror").textContent = `M${game.selectedMirror + 1} · ${Math.round(game.mirrorAngles[game.selectedMirror])}°`;
+  document.querySelector("#hud-route").textContent = game.routeOpen ? `OPEN · ${Math.ceil(game.routeTimer)}s` : networkAligned() ? "READY · STRIKE" : "UNALIGNED";
+  const progressBar = document.querySelector("#hud-progress-fill");
+  const alertBar = document.querySelector("#hud-alert-fill");
+  progressBar.style.width = `${game.progress}%`;
+  alertBar.style.width = `${game.alert}%`;
+  progressBar.parentElement.setAttribute("aria-valuenow", String(Math.round(game.progress)));
+  alertBar.parentElement.setAttribute("aria-valuenow", String(Math.round(game.alert)));
+  const activeDampeners = LEVELS[game.levelIndex].dampeners
+    ? Array.from({ length: LEVELS[game.levelIndex].dampeners }, (_, index) => isDampenerActive(index)).filter(Boolean).length
+    : 0;
+  const sentryNear = Array.from({ length: LEVELS[game.levelIndex].sentries }, (_, index) => {
+    const sentry = getSentryPosition(index);
+    return Math.hypot(game.player.x - sentry.x, game.player.y - sentry.y) < 82;
+  }).some(Boolean);
+  document.querySelector("#hud-hazards").textContent = [
+    activeDampeners ? `${activeDampeners} DAMPENER` : "",
+    sentryNear ? "SENTRY NEAR" : "",
+  ].filter(Boolean).join(" · ") || "CLEAR";
   const beatPosition = ((game.time / 2) % 1) * 100;
   document.querySelector("#beat-indicator").style.left = `${beatPosition}%`;
 }

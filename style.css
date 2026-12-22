@@ -126,12 +126,34 @@ h1 span {
   font-weight: 600;
 }
 
+.hud-bar {
+  overflow: hidden;
+  width: 100%;
+  height: 4px;
+  margin-top: 3px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.hud-bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: #9cddc6;
+  transition: width 120ms linear;
+}
+
 .hud-progress strong {
   color: #9cddc6;
 }
 
 .hud-alert strong {
   color: #f3c878;
+}
+
+.hud-alert .hud-bar i {
+  background: #f3a18d;
 }
 
 .beat-meter {

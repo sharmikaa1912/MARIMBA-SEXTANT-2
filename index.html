@@ -23,10 +23,22 @@
           <div class="hud-chip"><span>LEVEL</span><strong id="hud-level">1</strong></div>
           <div class="hud-chip"><span>SCORE</span><strong id="hud-score">0</strong></div>
           <div class="hud-chip"><span>HULL</span><strong id="hud-hull">3</strong></div>
-          <div class="hud-chip hud-progress"><span>VOYAGE</span><strong id="hud-progress">0%</strong></div>
-          <div class="hud-chip hud-alert"><span>ALERT</span><strong id="hud-alert">0%</strong></div>
+          <div class="hud-chip hud-progress">
+            <span>VOYAGE</span><strong id="hud-progress">0%</strong>
+            <div class="hud-bar" role="progressbar" aria-label="Voyage progress" aria-valuemin="0" aria-valuemax="100">
+              <i id="hud-progress-fill"></i>
+            </div>
+          </div>
+          <div class="hud-chip hud-alert">
+            <span>SENTRY ALERT</span><strong id="hud-alert">0%</strong>
+            <div class="hud-bar" role="progressbar" aria-label="Sentry alert" aria-valuemin="0" aria-valuemax="100">
+              <i id="hud-alert-fill"></i>
+            </div>
+          </div>
           <div class="hud-chip"><span>PITCH</span><strong id="hud-pitch">440 Hz</strong></div>
+          <div class="hud-chip"><span>MIRROR</span><strong id="hud-mirror">M1</strong></div>
           <div class="hud-chip"><span>ROUTE</span><strong id="hud-route">UNALIGNED</strong></div>
+          <div class="hud-chip"><span>HAZARDS</span><strong id="hud-hazards">CLEAR</strong></div>
           <div class="beat-meter" aria-label="Beat timing">
             <span>BEAT</span>
             <div class="beat-track"><i id="beat-indicator"></i><b id="beat-target"></b></div>

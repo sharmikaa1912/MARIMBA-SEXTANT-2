@@ -141,6 +141,44 @@ function resizeCanvas() {
   );
 }
 
+function getDampenerPosition(index, time = game.time) {
+  return {
+    x: 445 + index * 205 + Math.sin(time * 0.48 + index * 1.7) * 32,
+    y: 380 + (index % 2) * 48 + Math.cos(time * 0.7 + index) * 12,
+  };
+}
+
+function isDampenerActive(index, time = game.time) {
+  return (time + index * 0.85) % 2.5 < 1.25;
+}
+
+function drawDampeners(time) {
+  const count = LEVELS[game.levelIndex].dampeners;
+  for (let index = 0; index < count; index += 1) {
+    const position = getDampenerPosition(index, time);
+    const active = isDampenerActive(index, time);
+    const ripple = 30 + ((time * 24 + index * 11) % 26);
+    context.save();
+    context.strokeStyle = active ? "rgba(255, 115, 129, 0.42)" : "rgba(156, 221, 198, 0.2)";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(position.x, position.y, ripple, 0, Math.PI * 2);
+    context.stroke();
+    context.fillStyle = active ? "rgba(218, 91, 105, 0.74)" : "rgba(92, 161, 150, 0.64)";
+    context.strokeStyle = active ? "#ffb2b0" : "#b5ead7";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(position.x, position.y, 13, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.fillStyle = "#fff4d5";
+    context.font = "700 9px Trebuchet MS";
+    context.textAlign = "center";
+    context.fillText(active ? "!" : "·", position.x, position.y + 3);
+    context.restore();
+  }
+}
+
 function getSentryPosition(index, time = game.time) {
   const level = LEVELS[game.levelIndex];
   const spacing = level.sentries > 1 ? 145 : 0;
@@ -350,6 +388,8 @@ function drawHazards(time) {
     context.restore();
   });
 
+  drawDampeners(time);
+
   for (let index = 0; index < level.sentries; index += 1) {
     const sentry = getSentryPosition(index, time);
     const danger = Math.hypot(game.player.x - sentry.x, game.player.y - sentry.y) < 82;
@@ -517,6 +557,7 @@ function updatePlayer(delta) {
   game.collisionCooldown = Math.max(0, game.collisionCooldown - delta);
   game.hitFlash = Math.max(0, game.hitFlash - delta);
   checkShoalCollisions();
+  checkDampenerCollisions();
   updateSentryAlert(delta);
   if (game.malletStrike > 0) game.malletStrike = Math.max(0, game.malletStrike - delta * 2.5);
   if (game.routeTimer > 0) {
@@ -564,18 +605,35 @@ function checkShoalCollisions() {
   });
   if (!impact) return;
 
+  applyImpact("Shoal collision — hull damaged", 12);
+}
+
+function checkDampenerCollisions() {
+  if (game.collisionCooldown > 0) return;
+  const count = LEVELS[game.levelIndex].dampeners;
+  for (let index = 0; index < count; index += 1) {
+    if (!isDampenerActive(index)) continue;
+    const position = getDampenerPosition(index);
+    if (Math.hypot(game.player.x - position.x, game.player.y - position.y) < 29) {
+      applyImpact("Active dampener — hull damaged", 20);
+      return;
+    }
+  }
+}
+
+function applyImpact(message, alertIncrease) {
   game.hull -= 1;
-  game.alert = Math.min(100, game.alert + 12);
+  game.alert = Math.min(100, game.alert + alertIncrease);
   game.player = { ...game.checkpoint };
   game.destination = null;
   game.collisionCooldown = 1.35;
   game.hitFlash = 0.65;
-  game.lastFeedback = "Shoal collision — hull damaged";
+  setFeedback(message, "#ffb2b0");
   if (game.hull <= 0) {
     showScreen(
       "game-over",
-      "Lost among<br>the shoals.",
-      "Your skiff needs a fresh start. Retune the mirrors and try again.",
+      "A rough<br>crossing.",
+      "Your skiff needs a fresh start. Plot a new route and try again.",
       '<button class="start-button" type="button" data-action="retry">Retry voyage</button>' +
         '<button class="secondary-button" type="button" data-action="menu">Back to title</button>',
     );

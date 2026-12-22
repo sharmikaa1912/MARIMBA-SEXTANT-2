@@ -194,6 +194,7 @@ h1 span {
   display: grid;
   place-items: center;
   padding: 24px;
+  overflow-y: auto;
   background: linear-gradient(90deg, rgba(14, 16, 33, 0.76), rgba(14, 16, 33, 0.24));
 }
 
@@ -347,6 +348,10 @@ h1 span {
     min-height: 0;
     aspect-ratio: 4 / 5;
     border-radius: 14px;
+  }
+
+  .game-container.in-game {
+    aspect-ratio: 4 / 3;
   }
 
   .game-hud {

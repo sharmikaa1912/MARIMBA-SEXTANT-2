@@ -6,6 +6,7 @@ const screenTitle = document.querySelector("#screen-title");
 const screenActions = document.querySelector("#screen-actions");
 const hud = document.querySelector("#game-hud");
 const controls = document.querySelector("#game-controls");
+const gameContainer = document.querySelector(".game-container");
 const WORLD = { width: 1000, height: 600 };
 
 let audioContext = null;
@@ -273,6 +274,7 @@ function pauseGame() {
 function resumeGame() {
   if (game.state !== "paused") return;
   game.state = "playing";
+  gameContainer.classList.add("in-game");
   overlay.hidden = true;
   hud.hidden = false;
   controls.hidden = false;
@@ -942,6 +944,7 @@ window.addEventListener("blur", () => game.keys.clear());
 
 function showScreen(state, title, message, actions) {
   game.state = state;
+  gameContainer.classList.remove("in-game");
   screenTitle.innerHTML = title;
   statusText.textContent = message;
   screenActions.innerHTML = actions;
@@ -997,6 +1000,7 @@ function showLevelSelect() {
 function startLevel(index) {
   game.levelIndex = Math.max(0, Math.min(game.unlockedLevel, LEVELS.length - 1, index));
   game.state = "playing";
+  gameContainer.classList.add("in-game");
   game.progress = 0;
   game.alert = 0;
   game.hull = 3;

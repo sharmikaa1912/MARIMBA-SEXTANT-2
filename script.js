@@ -975,7 +975,14 @@ function showInstructions() {
 function showLevelSelect() {
   const choices = LEVELS.map((level, index) => {
     const locked = index > game.unlockedLevel;
-    return `<button class="secondary-button level-choice" type="button" data-level="${index}" ${locked ? "disabled" : ""}>` +
+    const challenge = [
+      `${level.shoals.length} shoals`,
+      level.sentries ? `${level.sentries} sentries` : "",
+      level.dampeners ? `${level.dampeners} dampeners` : "",
+    ].filter(Boolean).join(", ");
+    return `<button class="secondary-button level-choice" type="button" data-level="${index}" ` +
+      `aria-label="Level ${index + 1}: ${level.name}. ${challenge}${locked ? ", locked" : ""}" ` +
+      `title="${level.description}" ${locked ? "disabled" : ""}>` +
       `<span>0${index + 1}</span> ${level.name}${locked ? " · Locked" : ""}</button>`;
   }
   ).join("");
@@ -1006,6 +1013,11 @@ function startLevel(index) {
   overlay.hidden = true;
   hud.hidden = false;
   controls.hidden = false;
+}
+
+function beginVoyage(index) {
+  game.score = 0;
+  startLevel(index);
 }
 
 function updateHud() {
@@ -1044,8 +1056,8 @@ screenActions.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button) return;
   const { action, level } = button.dataset;
-  if (level !== undefined) startLevel(Number(level));
-  else if (action === "start") startLevel(game.levelIndex);
+  if (level !== undefined) beginVoyage(Number(level));
+  else if (action === "start") beginVoyage(0);
   else if (action === "instructions") showInstructions();
   else if (action === "levels") showLevelSelect();
   else if (action === "menu") showMainMenu();

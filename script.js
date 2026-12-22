@@ -2,18 +2,98 @@ const canvas = document.querySelector("#game-canvas");
 const context = canvas.getContext("2d");
 const overlay = document.querySelector("#game-overlay");
 const statusText = document.querySelector("#game-status");
-const startButton = document.querySelector("#start-button");
+const screenTitle = document.querySelector("#screen-title");
+const screenActions = document.querySelector("#screen-actions");
+const hud = document.querySelector("#game-hud");
+const controls = document.querySelector("#game-controls");
+const soundButton = document.querySelector("#sound-button");
 const WORLD = { width: 1000, height: 600 };
 
 const game = {
   state: "menu",
   time: 0,
+  levelIndex: 0,
+  score: 0,
+  progress: 0,
+  alert: 0,
+  pitch: 440,
+  selectedMirror: 0,
+  mirrorAngles: [0, 0],
+  routeOpen: false,
+  muted: false,
   width: 0,
   height: 0,
   scale: 1,
   offsetX: 0,
   offsetY: 0,
 };
+
+const LEVELS = [
+  {
+    name: "First Resonance",
+    description: "Tune two mirrors and sail through gently drifting shoals.",
+    pitch: 440,
+    targets: [35, -30],
+    shoals: [{ x: 470, y: 390, rx: 46, ry: 20, speed: 25, phase: 0 }],
+    sentries: 0,
+    dampeners: 0,
+    beatWindow: 0.2,
+  },
+  {
+    name: "Moving Horizon",
+    description: "A shifting horizon asks for a higher pitch and a steadier hand.",
+    pitch: 523,
+    targets: [50, -45],
+    shoals: [
+      { x: 390, y: 375, rx: 52, ry: 21, speed: 34, phase: 0.4 },
+      { x: 680, y: 435, rx: 47, ry: 19, speed: 28, phase: 2 },
+    ],
+    sentries: 0,
+    dampeners: 1,
+    beatWindow: 0.17,
+  },
+  {
+    name: "Silent Walkway",
+    description: "Keep your strikes gentle. The sentries hear every wrong note.",
+    pitch: 392,
+    targets: [-35, 42],
+    shoals: [
+      { x: 390, y: 410, rx: 45, ry: 20, speed: 32, phase: 0 },
+      { x: 710, y: 370, rx: 50, ry: 22, speed: 38, phase: 1.7 },
+    ],
+    sentries: 1,
+    dampeners: 0,
+    beatWindow: 0.15,
+  },
+  {
+    name: "Off Beat Storm",
+    description: "Find the irregular pulse between fast shoals and dampeners.",
+    pitch: 587,
+    targets: [64, -55],
+    shoals: [
+      { x: 340, y: 390, rx: 50, ry: 20, speed: 44, phase: 0.8 },
+      { x: 590, y: 430, rx: 55, ry: 22, speed: 48, phase: 2.4 },
+      { x: 790, y: 365, rx: 43, ry: 19, speed: 40, phase: 3.2 },
+    ],
+    sentries: 1,
+    dampeners: 1,
+    beatWindow: 0.13,
+  },
+  {
+    name: "Grand Sextant",
+    description: "A final chart through every obstacle, with little room for error.",
+    pitch: 659,
+    targets: [-68, 61],
+    shoals: [
+      { x: 300, y: 415, rx: 50, ry: 22, speed: 52, phase: 0.2 },
+      { x: 510, y: 370, rx: 55, ry: 24, speed: 56, phase: 1.8 },
+      { x: 720, y: 430, rx: 48, ry: 20, speed: 51, phase: 3.1 },
+    ],
+    sentries: 2,
+    dampeners: 2,
+    beatWindow: 0.11,
+  },
+];
 
 const stars = Array.from({ length: 110 }, (_, index) => ({
   x: ((index * 73.37) % 997) / 997 * WORLD.width,
@@ -150,13 +230,95 @@ function renderFrame(timestamp) {
   );
   context.clearRect(0, 0, WORLD.width, WORLD.height);
   drawEnvironment(game.time);
+  updateHud();
   requestAnimationFrame(renderFrame);
 }
 
-startButton.addEventListener("click", () => {
+function showScreen(state, title, message, actions) {
+  game.state = state;
+  screenTitle.innerHTML = title;
+  statusText.textContent = message;
+  screenActions.innerHTML = actions;
+  overlay.hidden = false;
+  hud.hidden = true;
+  controls.hidden = true;
+}
+
+function showMainMenu() {
+  showScreen(
+    "menu",
+    "Chart a course<br>through sound.",
+    "Align the horizon mirrors. Find the beat. Sail between the shoals.",
+    '<button id="start-button" class="start-button" type="button" data-action="start">Start game</button>' +
+      '<button class="secondary-button" type="button" data-action="instructions">How to play</button>' +
+      '<button class="secondary-button" type="button" data-action="levels">Choose a voyage</button>' +
+      `<button id="sound-button" class="text-button" type="button" data-action="sound" aria-pressed="${game.muted}">Sound: ${game.muted ? "off" : "on"}</button>`,
+  );
+}
+
+function showInstructions() {
+  showScreen(
+    "instructions",
+    "Read the<br>stars.",
+    "Rotate each mirror until both angles and your pitch match the level chart. Strike on the beat to open a sea lane, then steer your skiff to the far beacon. Shoals collide, dampeners pulse, and sentries react to mistimed notes.",
+    '<button class="start-button" type="button" data-action="start">Begin voyage</button>' +
+      '<button class="secondary-button" type="button" data-action="menu">Back to title</button>',
+  );
+}
+
+function showLevelSelect() {
+  const choices = LEVELS.map((level, index) =>
+    `<button class="secondary-button level-choice" type="button" data-level="${index}">` +
+      `<span>0${index + 1}</span> ${level.name}</button>`,
+  ).join("");
+  showScreen(
+    "levels",
+    "Choose a<br>voyage.",
+    "Five amphitheaters. Each one asks for a little more.",
+    choices + '<button class="text-button" type="button" data-action="menu">Back to title</button>',
+  );
+}
+
+function startLevel(index) {
+  game.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
   game.state = "playing";
+  game.progress = 0;
+  game.alert = 0;
+  game.pitch = LEVELS[game.levelIndex].pitch;
+  game.mirrorAngles = [0, 0];
+  game.routeOpen = false;
   overlay.hidden = true;
+  hud.hidden = false;
+  controls.hidden = false;
+}
+
+function updateHud() {
+  if (game.state !== "playing") return;
+  document.querySelector("#hud-level").textContent = `${game.levelIndex + 1} · ${LEVELS[game.levelIndex].name}`;
+  document.querySelector("#hud-score").textContent = String(game.score);
+  document.querySelector("#hud-progress").textContent = `${Math.round(game.progress)}%`;
+  document.querySelector("#hud-alert").textContent = `${Math.round(game.alert)}%`;
+  document.querySelector("#hud-pitch").textContent = `${Math.round(game.pitch)} Hz`;
+  document.querySelector("#hud-route").textContent = game.routeOpen ? "OPEN" : "UNALIGNED";
+}
+
+screenActions.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  const { action, level } = button.dataset;
+  if (level !== undefined) startLevel(Number(level));
+  else if (action === "start") startLevel(game.levelIndex);
+  else if (action === "instructions") showInstructions();
+  else if (action === "levels") showLevelSelect();
+  else if (action === "menu") showMainMenu();
+  else if (action === "sound") {
+    game.muted = !game.muted;
+    button.textContent = `Sound: ${game.muted ? "off" : "on"}`;
+    button.setAttribute("aria-pressed", String(game.muted));
+  }
 });
+
+showMainMenu();
 
 new ResizeObserver(resizeCanvas).observe(canvas);
 resizeCanvas();

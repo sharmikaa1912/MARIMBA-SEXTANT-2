@@ -676,10 +676,10 @@ function normalizeVector(vector) {
 
 function updatePlayer(delta) {
   if (game.state !== "playing" || delta === 0) return;
-  let dx = Number(game.keys.has("ArrowRight") || game.keys.has("d")) -
-    Number(game.keys.has("ArrowLeft") || game.keys.has("a"));
-  let dy = Number(game.keys.has("ArrowDown") || game.keys.has("s")) -
-    Number(game.keys.has("ArrowUp") || game.keys.has("w"));
+  let dx = Number(game.keys.has("arrowright") || game.keys.has("d")) -
+    Number(game.keys.has("arrowleft") || game.keys.has("a"));
+  let dy = Number(game.keys.has("arrowdown") || game.keys.has("s")) -
+    Number(game.keys.has("arrowup") || game.keys.has("w"));
 
   if (dx === 0 && dy === 0 && game.destination) {
     dx = game.destination.x - game.player.x;

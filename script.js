@@ -7,6 +7,7 @@ const screenActions = document.querySelector("#screen-actions");
 const hud = document.querySelector("#game-hud");
 const controls = document.querySelector("#game-controls");
 const WORLD = { width: 1000, height: 600 };
+
 let audioContext = null;
 
 const game = {
@@ -29,6 +30,8 @@ const game = {
   feedbackTimer: 0,
   lastFeedback: "",
   muted: false,
+  unlockedLevel: 0,
+  bestScore: 0,
   keys: new Set(),
   player: { x: 78, y: 500 },
   destination: null,
@@ -115,6 +118,10 @@ const MIRROR_NODES = [
   { x: 660, y: 275 },
 ];
 
+const savedProgress = loadSavedProgress();
+game.unlockedLevel = savedProgress.unlockedLevel;
+game.bestScore = savedProgress.bestScore;
+
 const stars = Array.from({ length: 110 }, (_, index) => ({
   x: ((index * 73.37) % 997) / 997 * WORLD.width,
   y: ((index * 47.91) % 991) / 991 * WORLD.height * 0.73,
@@ -141,8 +148,40 @@ function resizeCanvas() {
     pixelRatio * game.offsetX,
     pixelRatio * game.offsetY,
   );
-  spawnBurst(MIRROR_NODES[game.selectedMirror].x, MIRROR_NODES[game.selectedMirror].y, "#9cddc6");
-  playTone(game.pitch * 1.5, 0.3, "triangle");
+}
+
+function loadSavedProgress() {
+  try {
+    const stored = localStorage.getItem("marimbaSextantProgress");
+    if (!stored) return { unlockedLevel: 0, bestScore: 0 };
+    const parsed = JSON.parse(stored);
+    if (
+      !parsed ||
+      !Number.isInteger(parsed.unlockedLevel) ||
+      !Number.isFinite(parsed.bestScore)
+    ) {
+      console.warn("Saved Marimba Sextant progress was invalid; starting a fresh voyage.");
+      return { unlockedLevel: 0, bestScore: 0 };
+    }
+    return {
+      unlockedLevel: Math.max(0, Math.min(LEVELS.length - 1, parsed.unlockedLevel)),
+      bestScore: Math.max(0, parsed.bestScore),
+    };
+  } catch (error) {
+    console.warn("Marimba Sextant progress could not be loaded.", error);
+    return { unlockedLevel: 0, bestScore: 0 };
+  }
+}
+
+function saveProgress() {
+  try {
+    localStorage.setItem("marimbaSextantProgress", JSON.stringify({
+      unlockedLevel: game.unlockedLevel,
+      bestScore: game.bestScore,
+    }));
+  } catch (error) {
+    console.warn("Marimba Sextant progress could not be saved.", error);
+  }
 }
 
 function playTone(frequency, duration = 0.16, type = "sine") {
@@ -213,7 +252,30 @@ function toggleSound() {
     menuSoundButton.setAttribute("aria-pressed", String(game.muted));
   }
   const controlSoundButton = controls.querySelector('[data-action="sound"]');
-  if (controlSoundButton) controlSoundButton.textContent = label;
+  if (controlSoundButton) {
+    controlSoundButton.textContent = label;
+    controlSoundButton.setAttribute("aria-pressed", String(game.muted));
+  }
+}
+
+function pauseGame() {
+  if (game.state !== "playing") return;
+  showScreen(
+    "paused",
+    "A breath between<br>notes.",
+    "Your voyage is paused. Your sea lane and progress are safe.",
+    '<button class="start-button" type="button" data-action="resume">Resume voyage</button>' +
+      '<button class="secondary-button" type="button" data-action="restart">Restart level</button>' +
+      '<button class="secondary-button" type="button" data-action="menu">Back to title</button>',
+  );
+}
+
+function resumeGame() {
+  if (game.state !== "paused") return;
+  game.state = "playing";
+  overlay.hidden = true;
+  hud.hidden = false;
+  controls.hidden = false;
 }
 
 function getDampenerPosition(index, time = game.time) {
@@ -401,7 +463,7 @@ function renderFrame(timestamp) {
     ? Math.min((timestamp - game.lastFrameTime) / 1000, 0.05)
     : 0;
   game.lastFrameTime = timestamp;
-  game.time = timestamp / 1000;
+  if (game.state !== "paused") game.time += delta;
   updatePlayer(delta);
   updateParticles(delta);
   context.setTransform(
@@ -658,6 +720,9 @@ function completeLevel() {
   const finalLevel = game.levelIndex === LEVELS.length - 1;
   game.state = finalLevel ? "victory" : "level-complete";
   game.score += 500 + game.hull * 100 + Math.round((100 - game.alert) * 2);
+  game.unlockedLevel = Math.max(game.unlockedLevel, Math.min(LEVELS.length - 1, game.levelIndex + 1));
+  game.bestScore = Math.max(game.bestScore, game.score);
+  saveProgress();
   spawnBurst(930, 330, "#f3c878", 42);
   playTone(LEVELS[game.levelIndex].pitch * 2, 0.45, "triangle");
   showScreen(
@@ -712,6 +777,8 @@ function attemptStrike() {
       timing === "perfect" ? "Perfect strike — safe lane open" : "Good strike — safe lane open",
       "#9cddc6",
     );
+    spawnBurst(MIRROR_NODES[game.selectedMirror].x, MIRROR_NODES[game.selectedMirror].y, "#9cddc6");
+    playTone(game.pitch * 1.5, 0.3, "triangle");
     return true;
   }
   game.alert = Math.min(100, game.alert + (LEVELS[game.levelIndex].sentries ? 8 : 3));
@@ -887,7 +954,7 @@ function showMainMenu() {
   showScreen(
     "menu",
     "Chart a course<br>through sound.",
-    "Align the horizon mirrors. Find the beat. Sail between the shoals.",
+    `Align the horizon mirrors. Find the beat. Sail between the shoals. Best score: ${game.bestScore}.`,
     '<button id="start-button" class="start-button" type="button" data-action="start">Start game</button>' +
       '<button class="secondary-button" type="button" data-action="instructions">How to play</button>' +
       '<button class="secondary-button" type="button" data-action="levels">Choose a voyage</button>' +
@@ -906,9 +973,11 @@ function showInstructions() {
 }
 
 function showLevelSelect() {
-  const choices = LEVELS.map((level, index) =>
-    `<button class="secondary-button level-choice" type="button" data-level="${index}">` +
-      `<span>0${index + 1}</span> ${level.name}</button>`,
+  const choices = LEVELS.map((level, index) => {
+    const locked = index > game.unlockedLevel;
+    return `<button class="secondary-button level-choice" type="button" data-level="${index}" ${locked ? "disabled" : ""}>` +
+      `<span>0${index + 1}</span> ${level.name}${locked ? " · Locked" : ""}</button>`;
+  }
   ).join("");
   showScreen(
     "levels",
@@ -919,7 +988,7 @@ function showLevelSelect() {
 }
 
 function startLevel(index) {
-  game.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
+  game.levelIndex = Math.max(0, Math.min(game.unlockedLevel, LEVELS.length - 1, index));
   game.state = "playing";
   game.progress = 0;
   game.alert = 0;
@@ -946,7 +1015,8 @@ function updateHud() {
   document.querySelector("#hud-hull").textContent = String(game.hull);
   document.querySelector("#hud-progress").textContent = `${Math.round(game.progress)}%`;
   document.querySelector("#hud-alert").textContent = `${Math.round(game.alert)}%`;
-  document.querySelector("#hud-pitch").textContent = `${Math.round(game.pitch)} Hz`;
+  document.querySelector("#hud-pitch").textContent =
+    `${Math.round(game.pitch)} / ${LEVELS[game.levelIndex].pitch} Hz`;
   document.querySelector("#hud-mirror").textContent = `M${game.selectedMirror + 1} · ${Math.round(game.mirrorAngles[game.selectedMirror])}°`;
   document.querySelector("#hud-route").textContent = game.routeOpen ? `OPEN · ${Math.ceil(game.routeTimer)}s` : networkAligned() ? "READY · STRIKE" : "UNALIGNED";
   const progressBar = document.querySelector("#hud-progress-fill");
@@ -985,6 +1055,8 @@ screenActions.addEventListener("click", (event) => {
     game.score = 0;
     startLevel(0);
   }
+  else if (action === "resume") resumeGame();
+  else if (action === "restart") startLevel(game.levelIndex);
   else if (action === "sound") {
     toggleSound();
   }
@@ -995,6 +1067,14 @@ controls.addEventListener("click", (event) => {
   if (!button) return;
   if (button.dataset.action === "sound") toggleSound();
   else if (button.dataset.action === "restart") startLevel(game.levelIndex);
+  else if (button.dataset.action === "pause") pauseGame();
+});
+
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    if (game.state === "playing") pauseGame();
+    else if (game.state === "paused") resumeGame();
+  }
 });
 
 showMainMenu();

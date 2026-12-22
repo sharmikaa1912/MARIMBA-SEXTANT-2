@@ -21,6 +21,12 @@ const game = {
   mirrorAngles: [0, 0],
   routeOpen: false,
   muted: false,
+  keys: new Set(),
+  player: { x: 78, y: 500 },
+  destination: null,
+  malletStrike: 0,
+  draggingMirror: null,
+  lastFrameTime: 0,
   width: 0,
   height: 0,
   scale: 1,
@@ -93,6 +99,11 @@ const LEVELS = [
     dampeners: 2,
     beatWindow: 0.11,
   },
+];
+
+const MIRROR_NODES = [
+  { x: 340, y: 315 },
+  { x: 660, y: 275 },
 ];
 
 const stars = Array.from({ length: 110 }, (_, index) => ({
@@ -219,7 +230,12 @@ function drawWater(time) {
 }
 
 function renderFrame(timestamp) {
+  const delta = game.lastFrameTime
+    ? Math.min((timestamp - game.lastFrameTime) / 1000, 0.05)
+    : 0;
+  game.lastFrameTime = timestamp;
   game.time = timestamp / 1000;
+  updatePlayer(delta);
   context.setTransform(
     Math.min(window.devicePixelRatio || 1, 2) * game.scale,
     0,
@@ -230,9 +246,131 @@ function renderFrame(timestamp) {
   );
   context.clearRect(0, 0, WORLD.width, WORLD.height);
   drawEnvironment(game.time);
+  drawPlayer();
   updateHud();
   requestAnimationFrame(renderFrame);
 }
+
+function updatePlayer(delta) {
+  if (game.state !== "playing" || delta === 0) return;
+  let dx = Number(game.keys.has("ArrowRight") || game.keys.has("d")) -
+    Number(game.keys.has("ArrowLeft") || game.keys.has("a"));
+  let dy = Number(game.keys.has("ArrowDown") || game.keys.has("s")) -
+    Number(game.keys.has("ArrowUp") || game.keys.has("w"));
+
+  if (dx === 0 && dy === 0 && game.destination) {
+    dx = game.destination.x - game.player.x;
+    dy = game.destination.y - game.player.y;
+    if (Math.hypot(dx, dy) < 8) game.destination = null;
+  }
+  const magnitude = Math.hypot(dx, dy);
+  if (magnitude > 0) {
+    game.player.x += (dx / magnitude) * 185 * delta;
+    game.player.y += (dy / magnitude) * 185 * delta;
+    game.player.x = Math.max(28, Math.min(WORLD.width - 28, game.player.x));
+    game.player.y = Math.max(270, Math.min(WORLD.height - 28, game.player.y));
+  }
+  if (game.malletStrike > 0) game.malletStrike = Math.max(0, game.malletStrike - delta * 2.5);
+}
+
+function drawPlayer() {
+  const { x, y } = game.player;
+  const pulse = game.malletStrike;
+  context.save();
+  context.translate(x, y);
+  context.rotate(-0.15);
+  context.fillStyle = "rgba(11, 17, 29, 0.28)";
+  context.beginPath();
+  context.ellipse(0, 13, 24, 10, 0, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#f3c878";
+  context.beginPath();
+  context.moveTo(20, 0);
+  context.lineTo(-13, -12);
+  context.lineTo(-8, 0);
+  context.lineTo(-13, 12);
+  context.closePath();
+  context.fill();
+  context.strokeStyle = "#fff1d2";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(-2, -2);
+  context.lineTo(-13, -18 - pulse * 17);
+  context.stroke();
+  context.fillStyle = "#fff1d2";
+  context.beginPath();
+  context.arc(-13, -18 - pulse * 17, 5 + pulse * 2, 0, Math.PI * 2);
+  context.fill();
+  context.restore();
+}
+
+function pointerPosition(event) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (event.clientX - rect.left - game.offsetX) / game.scale,
+    y: (event.clientY - rect.top - game.offsetY) / game.scale,
+  };
+}
+
+function setMirrorFromPointer(index, point) {
+  const node = MIRROR_NODES[index];
+  const degrees = Math.atan2(point.y - node.y, point.x - node.x) * 180 / Math.PI;
+  game.mirrorAngles[index] = Math.max(-78, Math.min(78, degrees));
+}
+
+canvas.addEventListener("pointerdown", (event) => {
+  if (game.state !== "playing") return;
+  const point = pointerPosition(event);
+  const mirrorIndex = MIRROR_NODES.findIndex(
+    (node) => Math.hypot(point.x - node.x, point.y - node.y) < 42,
+  );
+  if (mirrorIndex >= 0) {
+    game.selectedMirror = mirrorIndex;
+    game.draggingMirror = mirrorIndex;
+    setMirrorFromPointer(mirrorIndex, point);
+    canvas.setPointerCapture(event.pointerId);
+  } else {
+    game.destination = {
+      x: Math.max(28, Math.min(WORLD.width - 28, point.x)),
+      y: Math.max(270, Math.min(WORLD.height - 28, point.y)),
+    };
+  }
+});
+
+canvas.addEventListener("pointermove", (event) => {
+  if (game.draggingMirror !== null) {
+    setMirrorFromPointer(game.draggingMirror, pointerPosition(event));
+  }
+});
+
+canvas.addEventListener("pointerup", () => {
+  game.draggingMirror = null;
+});
+
+window.addEventListener("keydown", (event) => {
+  const key = event.key.toLowerCase();
+  if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
+    event.preventDefault();
+  }
+  if (game.state !== "playing") return;
+  if (key === "q" || key === "e") {
+    game.mirrorAngles[game.selectedMirror] += key === "e" ? 3 : -3;
+    game.mirrorAngles[game.selectedMirror] = Math.max(-78, Math.min(78, game.mirrorAngles[game.selectedMirror]));
+  } else if (key === "z" || key === "c") {
+    game.pitch = Math.max(220, Math.min(880, game.pitch + (key === "c" ? 10 : -10)));
+  } else if (key === "tab") {
+    event.preventDefault();
+    game.selectedMirror = (game.selectedMirror + 1) % MIRROR_NODES.length;
+  } else if (key === " ") {
+    game.malletStrike = 1;
+  } else if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(key)) {
+    game.keys.add(key);
+    game.destination = null;
+  }
+});
+
+window.addEventListener("keyup", (event) => game.keys.delete(event.key.toLowerCase()));
+window.addEventListener("blur", () => game.keys.clear());
 
 function showScreen(state, title, message, actions) {
   game.state = state;

@@ -141,6 +141,39 @@ function resizeCanvas() {
   );
 }
 
+function getSentryPosition(index, time = game.time) {
+  const level = LEVELS[game.levelIndex];
+  const spacing = level.sentries > 1 ? 145 : 0;
+  const phase = index * Math.PI;
+  return {
+    x: 500 + Math.sin(time * 0.62 + phase) * 145 + (index ? spacing : 0),
+    y: 430 + Math.sin(time * 1.1 + phase) * 7,
+  };
+}
+
+function updateSentryAlert(delta) {
+  const level = LEVELS[game.levelIndex];
+  if (!level.sentries) {
+    game.alert = Math.max(0, game.alert - delta * 2);
+    return;
+  }
+  const noticed = Array.from({ length: level.sentries }, (_, index) => {
+    const sentry = getSentryPosition(index);
+    return Math.hypot(game.player.x - sentry.x, game.player.y - sentry.y) < 82;
+  }).some(Boolean);
+
+  game.alert = Math.max(0, Math.min(100, game.alert + delta * (noticed ? 17 : -7)));
+  if (game.alert >= 100) {
+    showScreen(
+      "game-over",
+      "The sentries<br>heard you.",
+      "Their alert meter filled. Try a quieter route and strike on the beat.",
+      '<button class="start-button" type="button" data-action="retry">Retry voyage</button>' +
+        '<button class="secondary-button" type="button" data-action="menu">Back to title</button>',
+    );
+  }
+}
+
 function drawFeedback() {
   if (game.feedbackTimer <= 0) return;
   context.save();
@@ -317,6 +350,32 @@ function drawHazards(time) {
     context.restore();
   });
 
+  for (let index = 0; index < level.sentries; index += 1) {
+    const sentry = getSentryPosition(index, time);
+    const danger = Math.hypot(game.player.x - sentry.x, game.player.y - sentry.y) < 82;
+    context.save();
+    context.translate(sentry.x, sentry.y);
+    context.fillStyle = "rgba(10, 14, 25, 0.38)";
+    context.beginPath();
+    context.ellipse(0, 15, 20, 7, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = danger ? "#a9515d" : "#c28b6b";
+    context.beginPath();
+    context.arc(0, -3, 10, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#25253c";
+    context.beginPath();
+    context.roundRect(-9, 7, 18, 19, 5);
+    context.fill();
+    context.fillStyle = danger ? "#ff655e" : "#f3c878";
+    context.shadowColor = context.fillStyle;
+    context.shadowBlur = danger ? 16 : 8;
+    context.beginPath();
+    context.arc(0, -4, 3, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
   const beaconGlow = 0.35 + (Math.sin(time * 2.4) + 1) * 0.16;
   context.save();
   context.fillStyle = `rgba(255, 215, 144, ${beaconGlow})`;
@@ -458,6 +517,7 @@ function updatePlayer(delta) {
   game.collisionCooldown = Math.max(0, game.collisionCooldown - delta);
   game.hitFlash = Math.max(0, game.hitFlash - delta);
   checkShoalCollisions();
+  updateSentryAlert(delta);
   if (game.malletStrike > 0) game.malletStrike = Math.max(0, game.malletStrike - delta * 2.5);
   if (game.routeTimer > 0) {
     game.routeTimer = Math.max(0, game.routeTimer - delta);

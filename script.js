@@ -24,6 +24,9 @@ const game = {
   selectedMirror: 0,
   mirrorAngles: [0, 0],
   routeOpen: false,
+  routeTimer: 0,
+  feedbackTimer: 0,
+  lastFeedback: "",
   muted: false,
   keys: new Set(),
   player: { x: 78, y: 500 },
@@ -136,6 +139,19 @@ function resizeCanvas() {
     pixelRatio * game.offsetX,
     pixelRatio * game.offsetY,
   );
+}
+
+function drawFeedback() {
+  if (game.feedbackTimer <= 0) return;
+  context.save();
+  context.globalAlpha = Math.min(1, game.feedbackTimer);
+  context.textAlign = "center";
+  context.font = "600 17px Trebuchet MS";
+  context.fillStyle = game.feedbackColor || "#fff1d2";
+  context.shadowColor = "#141426";
+  context.shadowBlur = 8;
+  context.fillText(game.lastFeedback, WORLD.width / 2, 205);
+  context.restore();
 }
 
 function drawEnvironment(time) {
@@ -253,6 +269,7 @@ function renderFrame(timestamp) {
   drawHazards(game.time);
   drawSextant(game.time);
   drawPlayer();
+  drawFeedback();
   updateHud();
   requestAnimationFrame(renderFrame);
 }
@@ -442,6 +459,38 @@ function updatePlayer(delta) {
   game.hitFlash = Math.max(0, game.hitFlash - delta);
   checkShoalCollisions();
   if (game.malletStrike > 0) game.malletStrike = Math.max(0, game.malletStrike - delta * 2.5);
+  if (game.routeTimer > 0) {
+    game.routeTimer = Math.max(0, game.routeTimer - delta);
+    if (game.routeTimer === 0) game.routeOpen = false;
+  }
+  game.feedbackTimer = Math.max(0, game.feedbackTimer - delta);
+  game.progress = Math.max(0, Math.min(100, (game.player.x - 78) / 852 * 100));
+}
+
+function networkAligned() {
+  const level = LEVELS[game.levelIndex];
+  return game.mirrorAngles.every((angle, index) => Math.abs(angle - level.targets[index]) <= 4) &&
+    Math.abs(game.pitch - level.pitch) <= 10;
+}
+
+function attemptStrike() {
+  game.malletStrike = 1;
+  if (networkAligned()) {
+    game.routeOpen = true;
+    game.routeTimer = 24;
+    game.score += 100;
+    setFeedback("Perfect alignment — safe lane open", "#9cddc6");
+    return true;
+  }
+  game.alert = Math.min(100, game.alert + (LEVELS[game.levelIndex].sentries ? 8 : 3));
+  setFeedback("Tune both mirrors and match the pitch", "#f3c878");
+  return false;
+}
+
+function setFeedback(message, color) {
+  game.lastFeedback = message;
+  game.feedbackColor = color;
+  game.feedbackTimer = 2.2;
 }
 
 function checkShoalCollisions() {
@@ -563,7 +612,7 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
     game.selectedMirror = (game.selectedMirror + 1) % MIRROR_NODES.length;
   } else if (key === " ") {
-    game.malletStrike = 1;
+    attemptStrike();
   } else if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(key)) {
     game.keys.add(key);
     game.destination = null;
@@ -631,6 +680,8 @@ function startLevel(index) {
   game.pitch = LEVELS[game.levelIndex].pitch;
   game.mirrorAngles = [0, 0];
   game.routeOpen = false;
+  game.routeTimer = 0;
+  game.feedbackTimer = 0;
   overlay.hidden = true;
   hud.hidden = false;
   controls.hidden = false;

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111426">
+    <meta name="description" content="A little corner of the cosmos. Welcome to Marimba Sextant.">
+    <title>Marimba Sextant</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="script.js" defer></script>
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="game-header">
+        <p class="eyebrow">A small journey through sound and space</p>
+        <h1>Marimba <span>Sextant</span></h1>
+      </header>
+
+      <section class="game-container" aria-label="Game">
+        <canvas id="game-canvas" aria-label="A starry sky over a distant planet"></canvas>
+        <div class="game-overlay">
+          <p id="game-status" class="game-status" role="status" aria-live="polite">
+            Your next adventure is written in the stars.
+          </p>
+          <button id="start-button" class="start-button" type="button">Start game</button>
+        </div>
+      </section>
+
+      <footer class="game-footer">
+        <span>Find your own way among the stars.</span>
+        <span class="footer-mark" aria-hidden="true">✦</span>
+      </footer>
+    </main>
+  </body>
+</html>

@@ -257,6 +257,7 @@ function drawSextant(time) {
   const routeColor = game.routeOpen ? "#91f3d0" : "rgba(201, 188, 226, 0.4)";
 
   context.save();
+  drawReflectionPreview();
   context.setLineDash(game.routeOpen ? [] : [7, 10]);
   context.lineWidth = game.routeOpen ? 4 : 2;
   context.strokeStyle = routeColor;
@@ -312,6 +313,45 @@ function drawSextant(time) {
     }
   });
   context.restore();
+}
+
+function drawReflectionPreview() {
+  const origin = game.player;
+  let incoming = normalizeVector({
+    x: MIRROR_NODES[0].x - origin.x,
+    y: MIRROR_NODES[0].y - origin.y,
+  });
+
+  MIRROR_NODES.forEach((node, index) => {
+    const radians = game.mirrorAngles[index] * Math.PI / 180;
+    const normal = { x: -Math.sin(radians), y: Math.cos(radians) };
+    const projection = incoming.x * normal.x + incoming.y * normal.y;
+    const reflected = normalizeVector({
+      x: incoming.x - 2 * projection * normal.x,
+      y: incoming.y - 2 * projection * normal.y,
+    });
+    const rayLength = index === 0 ? 190 : 155;
+    const end = {
+      x: node.x + reflected.x * rayLength,
+      y: node.y + reflected.y * rayLength,
+    };
+
+    context.strokeStyle = "rgba(255, 220, 148, 0.52)";
+    context.lineWidth = 2;
+    context.setLineDash([5, 6]);
+    context.beginPath();
+    context.moveTo(node.x, node.y);
+    context.lineTo(end.x, end.y);
+    context.stroke();
+    context.setLineDash([]);
+
+    incoming = reflected;
+  });
+}
+
+function normalizeVector(vector) {
+  const length = Math.hypot(vector.x, vector.y) || 1;
+  return { x: vector.x / length, y: vector.y / length };
 }
 
 function updatePlayer(delta) {

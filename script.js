@@ -149,7 +149,8 @@ function getDampenerPosition(index, time = game.time) {
 }
 
 function isDampenerActive(index, time = game.time) {
-  return (time + index * 0.85) % 2.5 < 1.25;
+  const phase = (time / 2 + index * 0.34) % 1;
+  return phase > 0.22 && phase < 0.66;
 }
 
 function drawDampeners(time) {
@@ -574,17 +575,37 @@ function networkAligned() {
     Math.abs(game.pitch - level.pitch) <= 10;
 }
 
+function getBeatQuality(time = game.time) {
+  const phase = (time / 2) % 1;
+  const distance = Math.min(Math.abs(phase - 0.82), 1 - Math.abs(phase - 0.82));
+  const window = LEVELS[game.levelIndex].beatWindow;
+  if (distance <= window * 0.42) return "perfect";
+  if (distance <= window) return "good";
+  return "missed";
+}
+
 function attemptStrike() {
   game.malletStrike = 1;
+  const timing = getBeatQuality();
+  game.lastTiming = timing;
+  if (timing === "missed") {
+    game.alert = Math.min(100, game.alert + (LEVELS[game.levelIndex].sentries ? 11 : 4));
+    setFeedback("Missed the beat — listen for the pulse", "#ffb2b0");
+    return false;
+  }
   if (networkAligned()) {
     game.routeOpen = true;
     game.routeTimer = 24;
-    game.score += 100;
-    setFeedback("Perfect alignment — safe lane open", "#9cddc6");
+    game.score += timing === "perfect" ? 150 : 90;
+    game.alert = Math.max(0, game.alert - 8);
+    setFeedback(
+      timing === "perfect" ? "Perfect strike — safe lane open" : "Good strike — safe lane open",
+      "#9cddc6",
+    );
     return true;
   }
   game.alert = Math.min(100, game.alert + (LEVELS[game.levelIndex].sentries ? 8 : 3));
-  setFeedback("Tune both mirrors and match the pitch", "#f3c878");
+  setFeedback("On the beat — now tune both mirrors and pitch", "#f3c878");
   return false;
 }
 
@@ -814,6 +835,8 @@ function updateHud() {
   document.querySelector("#hud-alert").textContent = `${Math.round(game.alert)}%`;
   document.querySelector("#hud-pitch").textContent = `${Math.round(game.pitch)} Hz`;
   document.querySelector("#hud-route").textContent = game.routeOpen ? "OPEN" : "UNALIGNED";
+  const beatPosition = ((game.time / 2) % 1) * 100;
+  document.querySelector("#beat-indicator").style.left = `${beatPosition}%`;
 }
 
 screenActions.addEventListener("click", (event) => {

@@ -18,6 +18,7 @@ const game = {
   alert: 0,
   hull: 3,
   checkpoint: { x: 78, y: 500 },
+  checkpointReached: false,
   collisionCooldown: 0,
   hitFlash: 0,
   pitch: 440,
@@ -554,7 +555,14 @@ function updatePlayer(delta) {
     game.player.x = Math.max(28, Math.min(WORLD.width - 28, game.player.x));
     game.player.y = Math.max(270, Math.min(WORLD.height - 28, game.player.y));
   }
-  if (game.player.x > 500) game.checkpoint = { x: 500, y: game.player.y };
+  if (game.player.x > 500 && !game.checkpointReached) {
+    game.checkpointReached = true;
+    game.checkpoint = { x: 500, y: game.player.y };
+    game.score += 50;
+    setFeedback("Midway checkpoint reached", "#9cddc6");
+  } else if (game.checkpointReached && game.player.x >= 500) {
+    game.checkpoint = { x: 500, y: game.player.y };
+  }
   game.collisionCooldown = Math.max(0, game.collisionCooldown - delta);
   game.hitFlash = Math.max(0, game.hitFlash - delta);
   checkShoalCollisions();
@@ -567,6 +575,29 @@ function updatePlayer(delta) {
   }
   game.feedbackTimer = Math.max(0, game.feedbackTimer - delta);
   game.progress = Math.max(0, Math.min(100, (game.player.x - 78) / 852 * 100));
+  checkGoal();
+}
+
+function completeLevel() {
+  const finalLevel = game.levelIndex === LEVELS.length - 1;
+  game.state = finalLevel ? "victory" : "level-complete";
+  game.score += 500 + game.hull * 100 + Math.round((100 - game.alert) * 2);
+  showScreen(
+    finalLevel ? "victory" : "level-complete",
+    finalLevel ? "The stars<br>are yours." : "A new note<br>in the chart.",
+    finalLevel
+      ? "You charted every sea lane and completed the Grand Sextant."
+      : `${LEVELS[game.levelIndex].name} complete. Your next amphitheater is waiting.`,
+    (finalLevel
+      ? '<button class="start-button" type="button" data-action="play-again">Sail again</button>'
+      : '<button class="start-button" type="button" data-action="next">Next voyage</button>') +
+      '<button class="secondary-button" type="button" data-action="menu">Back to title</button>',
+  );
+}
+
+function checkGoal() {
+  if (game.state !== "playing" || !game.routeOpen) return;
+  if (Math.hypot(game.player.x - 930, game.player.y - 330) < 28) completeLevel();
 }
 
 function networkAligned() {
@@ -813,6 +844,7 @@ function startLevel(index) {
   game.alert = 0;
   game.hull = 3;
   game.checkpoint = { x: 78, y: 500 };
+  game.checkpointReached = false;
   game.collisionCooldown = 0;
   game.hitFlash = 0;
   game.player = { x: 78, y: 500 };
@@ -849,6 +881,11 @@ screenActions.addEventListener("click", (event) => {
   else if (action === "levels") showLevelSelect();
   else if (action === "menu") showMainMenu();
   else if (action === "retry") startLevel(game.levelIndex);
+  else if (action === "next") startLevel(game.levelIndex + 1);
+  else if (action === "play-again") {
+    game.score = 0;
+    startLevel(0);
+  }
   else if (action === "sound") {
     game.muted = !game.muted;
     button.textContent = `Sound: ${game.muted ? "off" : "on"}`;

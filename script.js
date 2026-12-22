@@ -16,6 +16,10 @@ const game = {
   score: 0,
   progress: 0,
   alert: 0,
+  hull: 3,
+  checkpoint: { x: 78, y: 500 },
+  collisionCooldown: 0,
+  hitFlash: 0,
   pitch: 440,
   selectedMirror: 0,
   mirrorAngles: [0, 0],
@@ -433,13 +437,47 @@ function updatePlayer(delta) {
     game.player.x = Math.max(28, Math.min(WORLD.width - 28, game.player.x));
     game.player.y = Math.max(270, Math.min(WORLD.height - 28, game.player.y));
   }
+  if (game.player.x > 500) game.checkpoint = { x: 500, y: game.player.y };
+  game.collisionCooldown = Math.max(0, game.collisionCooldown - delta);
+  game.hitFlash = Math.max(0, game.hitFlash - delta);
+  checkShoalCollisions();
   if (game.malletStrike > 0) game.malletStrike = Math.max(0, game.malletStrike - delta * 2.5);
+}
+
+function checkShoalCollisions() {
+  if (game.collisionCooldown > 0) return;
+  const shoals = LEVELS[game.levelIndex].shoals;
+  const impact = shoals.some((shoal, index) => {
+    const position = getShoalPosition(shoal, index);
+    const dx = (game.player.x - position.x) / (shoal.rx + 17);
+    const dy = (game.player.y - position.y) / (shoal.ry + 13);
+    return dx * dx + dy * dy < 1;
+  });
+  if (!impact) return;
+
+  game.hull -= 1;
+  game.alert = Math.min(100, game.alert + 12);
+  game.player = { ...game.checkpoint };
+  game.destination = null;
+  game.collisionCooldown = 1.35;
+  game.hitFlash = 0.65;
+  game.lastFeedback = "Shoal collision — hull damaged";
+  if (game.hull <= 0) {
+    showScreen(
+      "game-over",
+      "Lost among<br>the shoals.",
+      "Your skiff needs a fresh start. Retune the mirrors and try again.",
+      '<button class="start-button" type="button" data-action="retry">Retry voyage</button>' +
+        '<button class="secondary-button" type="button" data-action="menu">Back to title</button>',
+    );
+  }
 }
 
 function drawPlayer() {
   const { x, y } = game.player;
   const pulse = game.malletStrike;
   context.save();
+  if (game.hitFlash > 0 && Math.floor(game.time * 14) % 2 === 0) context.globalAlpha = 0.35;
   context.translate(x, y);
   context.rotate(-0.15);
   context.fillStyle = "rgba(11, 17, 29, 0.28)";
@@ -585,6 +623,11 @@ function startLevel(index) {
   game.state = "playing";
   game.progress = 0;
   game.alert = 0;
+  game.hull = 3;
+  game.checkpoint = { x: 78, y: 500 };
+  game.collisionCooldown = 0;
+  game.hitFlash = 0;
+  game.player = { x: 78, y: 500 };
   game.pitch = LEVELS[game.levelIndex].pitch;
   game.mirrorAngles = [0, 0];
   game.routeOpen = false;
@@ -597,6 +640,7 @@ function updateHud() {
   if (game.state !== "playing") return;
   document.querySelector("#hud-level").textContent = `${game.levelIndex + 1} · ${LEVELS[game.levelIndex].name}`;
   document.querySelector("#hud-score").textContent = String(game.score);
+  document.querySelector("#hud-hull").textContent = String(game.hull);
   document.querySelector("#hud-progress").textContent = `${Math.round(game.progress)}%`;
   document.querySelector("#hud-alert").textContent = `${Math.round(game.alert)}%`;
   document.querySelector("#hud-pitch").textContent = `${Math.round(game.pitch)} Hz`;
@@ -612,6 +656,7 @@ screenActions.addEventListener("click", (event) => {
   else if (action === "instructions") showInstructions();
   else if (action === "levels") showLevelSelect();
   else if (action === "menu") showMainMenu();
+  else if (action === "retry") startLevel(game.levelIndex);
   else if (action === "sound") {
     game.muted = !game.muted;
     button.textContent = `Sound: ${game.muted ? "off" : "on"}`;

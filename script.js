@@ -6,8 +6,8 @@ const screenTitle = document.querySelector("#screen-title");
 const screenActions = document.querySelector("#screen-actions");
 const hud = document.querySelector("#game-hud");
 const controls = document.querySelector("#game-controls");
-const soundButton = document.querySelector("#sound-button");
 const WORLD = { width: 1000, height: 600 };
+let audioContext = null;
 
 const game = {
   state: "menu",
@@ -35,6 +35,7 @@ const game = {
   malletStrike: 0,
   draggingMirror: null,
   lastFrameTime: 0,
+  particles: [],
   width: 0,
   height: 0,
   scale: 1,
@@ -140,6 +141,79 @@ function resizeCanvas() {
     pixelRatio * game.offsetX,
     pixelRatio * game.offsetY,
   );
+  spawnBurst(MIRROR_NODES[game.selectedMirror].x, MIRROR_NODES[game.selectedMirror].y, "#9cddc6");
+  playTone(game.pitch * 1.5, 0.3, "triangle");
+}
+
+function playTone(frequency, duration = 0.16, type = "sine") {
+  if (game.muted) return;
+  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextConstructor) return;
+  if (!audioContext) audioContext = new AudioContextConstructor();
+  if (audioContext.state === "suspended") void audioContext.resume();
+
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  const now = audioContext.currentTime;
+  oscillator.type = type;
+  oscillator.frequency.setValueAtTime(frequency, now);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.12, now + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+  oscillator.connect(gain);
+  gain.connect(audioContext.destination);
+  oscillator.start(now);
+  oscillator.stop(now + duration);
+}
+
+function spawnBurst(x, y, color, count = 18) {
+  for (let index = 0; index < count; index += 1) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 35 + Math.random() * 115;
+    game.particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 0.55 + Math.random() * 0.7,
+      maxLife: 1.25,
+      size: 2 + Math.random() * 3,
+      color,
+    });
+  }
+}
+
+function updateParticles(delta) {
+  game.particles = game.particles.filter((particle) => {
+    particle.x += particle.vx * delta;
+    particle.y += particle.vy * delta;
+    particle.vy += 22 * delta;
+    particle.life -= delta;
+    return particle.life > 0;
+  });
+}
+
+function drawParticles() {
+  for (const particle of game.particles) {
+    context.globalAlpha = Math.min(1, particle.life / particle.maxLife);
+    context.fillStyle = particle.color;
+    context.beginPath();
+    context.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.globalAlpha = 1;
+}
+
+function toggleSound() {
+  game.muted = !game.muted;
+  const label = `Sound: ${game.muted ? "off" : "on"}`;
+  const menuSoundButton = screenActions.querySelector('[data-action="sound"]');
+  if (menuSoundButton) {
+    menuSoundButton.textContent = label;
+    menuSoundButton.setAttribute("aria-pressed", String(game.muted));
+  }
+  const controlSoundButton = controls.querySelector('[data-action="sound"]');
+  if (controlSoundButton) controlSoundButton.textContent = label;
 }
 
 function getDampenerPosition(index, time = game.time) {
@@ -329,6 +403,7 @@ function renderFrame(timestamp) {
   game.lastFrameTime = timestamp;
   game.time = timestamp / 1000;
   updatePlayer(delta);
+  updateParticles(delta);
   context.setTransform(
     Math.min(window.devicePixelRatio || 1, 2) * game.scale,
     0,
@@ -342,6 +417,7 @@ function renderFrame(timestamp) {
   drawHazards(game.time);
   drawSextant(game.time);
   drawPlayer();
+  drawParticles();
   drawFeedback();
   updateHud();
   requestAnimationFrame(renderFrame);
@@ -582,6 +658,8 @@ function completeLevel() {
   const finalLevel = game.levelIndex === LEVELS.length - 1;
   game.state = finalLevel ? "victory" : "level-complete";
   game.score += 500 + game.hull * 100 + Math.round((100 - game.alert) * 2);
+  spawnBurst(930, 330, "#f3c878", 42);
+  playTone(LEVELS[game.levelIndex].pitch * 2, 0.45, "triangle");
   showScreen(
     finalLevel ? "victory" : "level-complete",
     finalLevel ? "The stars<br>are yours." : "A new note<br>in the chart.",
@@ -619,6 +697,7 @@ function attemptStrike() {
   game.malletStrike = 1;
   const timing = getBeatQuality();
   game.lastTiming = timing;
+  playTone(game.pitch * (timing === "perfect" ? 1 : 0.72), 0.18, timing === "perfect" ? "triangle" : "sine");
   if (timing === "missed") {
     game.alert = Math.min(100, game.alert + (LEVELS[game.levelIndex].sentries ? 11 : 4));
     setFeedback("Missed the beat — listen for the pulse", "#ffb2b0");
@@ -681,6 +760,8 @@ function applyImpact(message, alertIncrease) {
   game.collisionCooldown = 1.35;
   game.hitFlash = 0.65;
   setFeedback(message, "#ffb2b0");
+  spawnBurst(game.player.x, game.player.y, "#ffb2b0", 12);
+  playTone(150, 0.24, "sawtooth");
   if (game.hull <= 0) {
     showScreen(
       "game-over",
@@ -905,10 +986,15 @@ screenActions.addEventListener("click", (event) => {
     startLevel(0);
   }
   else if (action === "sound") {
-    game.muted = !game.muted;
-    button.textContent = `Sound: ${game.muted ? "off" : "on"}`;
-    button.setAttribute("aria-pressed", String(game.muted));
+    toggleSound();
   }
+});
+
+controls.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.action === "sound") toggleSound();
+  else if (button.dataset.action === "restart") startLevel(game.levelIndex);
 });
 
 showMainMenu();

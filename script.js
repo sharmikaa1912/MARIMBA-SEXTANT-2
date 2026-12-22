@@ -246,10 +246,70 @@ function renderFrame(timestamp) {
   );
   context.clearRect(0, 0, WORLD.width, WORLD.height);
   drawEnvironment(game.time);
+  drawHazards(game.time);
   drawSextant(game.time);
   drawPlayer();
   updateHud();
   requestAnimationFrame(renderFrame);
+}
+
+function getShoalPosition(shoal, index, time = game.time) {
+  const pace = shoal.speed / 105;
+  return {
+    x: shoal.x + Math.sin(time * pace + shoal.phase) * (48 + index * 6),
+    y: shoal.y + Math.cos(time * pace * 0.72 + shoal.phase) * (18 + index * 4),
+  };
+}
+
+function drawHazards(time) {
+  const level = LEVELS[game.levelIndex];
+  level.shoals.forEach((shoal, index) => {
+    const position = getShoalPosition(shoal, index, time);
+    const pulse = 1 + Math.sin(time * 3 + shoal.phase) * 0.06;
+    context.save();
+    context.translate(position.x, position.y);
+    context.scale(pulse, 1);
+    context.fillStyle = "rgba(12, 20, 35, 0.34)";
+    context.beginPath();
+    context.ellipse(0, 10, shoal.rx * 1.15, shoal.ry * 0.8, 0, 0, Math.PI * 2);
+    context.fill();
+
+    context.fillStyle = "#55716f";
+    context.strokeStyle = "rgba(185, 225, 203, 0.42)";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.ellipse(0, 0, shoal.rx, shoal.ry, 0, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.fillStyle = "rgba(198, 230, 211, 0.28)";
+    context.beginPath();
+    context.ellipse(-shoal.rx * 0.3, -shoal.ry * 0.24, shoal.rx * 0.35, shoal.ry * 0.26, -0.3, 0, Math.PI * 2);
+    context.fill();
+
+    for (let fleck = 0; fleck < 5; fleck += 1) {
+      const offset = (fleck - 2) * shoal.rx * 0.32;
+      context.fillStyle = "rgba(226, 238, 210, 0.42)";
+      context.beginPath();
+      context.arc(offset, Math.sin(fleck * 3 + time) * 3, 1.4, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+  });
+
+  const beaconGlow = 0.35 + (Math.sin(time * 2.4) + 1) * 0.16;
+  context.save();
+  context.fillStyle = `rgba(255, 215, 144, ${beaconGlow})`;
+  context.shadowColor = "#ffca7b";
+  context.shadowBlur = 22;
+  context.beginPath();
+  context.arc(930, 330, 9 + Math.sin(time * 2) * 2, 0, Math.PI * 2);
+  context.fill();
+  context.shadowBlur = 0;
+  context.fillStyle = "#fff1cf";
+  context.beginPath();
+  context.arc(930, 330, 3.5, 0, Math.PI * 2);
+  context.fill();
+  context.restore();
 }
 
 function drawSextant(time) {

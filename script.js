@@ -246,9 +246,72 @@ function renderFrame(timestamp) {
   );
   context.clearRect(0, 0, WORLD.width, WORLD.height);
   drawEnvironment(game.time);
+  drawSextant(game.time);
   drawPlayer();
   updateHud();
   requestAnimationFrame(renderFrame);
+}
+
+function drawSextant(time) {
+  const targets = LEVELS[game.levelIndex].targets;
+  const routeColor = game.routeOpen ? "#91f3d0" : "rgba(201, 188, 226, 0.4)";
+
+  context.save();
+  context.setLineDash(game.routeOpen ? [] : [7, 10]);
+  context.lineWidth = game.routeOpen ? 4 : 2;
+  context.strokeStyle = routeColor;
+  context.shadowColor = game.routeOpen ? "#91f3d0" : "transparent";
+  context.shadowBlur = game.routeOpen ? 18 : 0;
+  context.beginPath();
+  context.moveTo(78, 500);
+  context.lineTo(MIRROR_NODES[0].x, MIRROR_NODES[0].y);
+  context.lineTo(MIRROR_NODES[1].x, MIRROR_NODES[1].y);
+  context.lineTo(930, 330);
+  context.stroke();
+  context.setLineDash([]);
+
+  MIRROR_NODES.forEach((node, index) => {
+    const angle = game.mirrorAngles[index] * Math.PI / 180;
+    const halfLength = 34;
+    const selected = game.selectedMirror === index && game.state === "playing";
+    const aligned = Math.abs(game.mirrorAngles[index] - targets[index]) <= 4;
+
+    context.strokeStyle = selected ? "#fff1bd" : aligned ? "#9cddc6" : "#f3c878";
+    context.lineWidth = selected ? 9 : 7;
+    context.lineCap = "round";
+    context.shadowColor = aligned ? "rgba(156, 221, 198, 0.85)" : "rgba(243, 200, 120, 0.55)";
+    context.shadowBlur = aligned ? 16 : 8;
+    context.beginPath();
+    context.moveTo(node.x - Math.cos(angle) * halfLength, node.y - Math.sin(angle) * halfLength);
+    context.lineTo(node.x + Math.cos(angle) * halfLength, node.y + Math.sin(angle) * halfLength);
+    context.stroke();
+
+    context.shadowBlur = 0;
+    context.fillStyle = "#191a31";
+    context.beginPath();
+    context.arc(node.x, node.y, 13, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = selected ? "#fff1bd" : "#f5e7cc";
+    context.lineWidth = 2;
+    context.stroke();
+    context.fillStyle = "#fff4d5";
+    context.font = "700 12px Trebuchet MS";
+    context.textAlign = "center";
+    context.fillText(`M${index + 1}`, node.x, node.y - 28);
+    context.fillStyle = "#e7d8c6";
+    context.font = "11px Trebuchet MS";
+    context.fillText(`${Math.round(game.mirrorAngles[index])}° / ${targets[index]}°`, node.x, node.y + 52);
+
+    if (selected) {
+      const pulse = 2 + Math.sin(time * 4) * 2;
+      context.strokeStyle = "rgba(255, 241, 189, 0.7)";
+      context.lineWidth = 1.5;
+      context.beginPath();
+      context.arc(node.x, node.y, 25 + pulse, 0, Math.PI * 2);
+      context.stroke();
+    }
+  });
+  context.restore();
 }
 
 function updatePlayer(delta) {
